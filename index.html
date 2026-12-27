@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cofres del calabozo</title>
+<meta name="claude:search" content="Cofres para partidas de rol tipo D&D. El Dungeon Master carga el botín y las probabilidades de tres cofres y los jugadores los abren con una ruleta de rarezas.">
+<link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@600&family=Alegreya+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#e4e6e1;--card:#f6f7f3;--ink:#20262b;--line:#9ca39b;--btn:#2f4a46;--bt:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#161c20;--card:#20292e;--ink:#e8e6dc;--line:#4b575c;--btn:#d5b25c;--bt:#161c20}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#161c20;--card:#20292e;--ink:#e8e6dc;--line:#4b575c;--btn:#d5b25c;--bt:#161c20}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 "Alegreya Sans",sans-serif}
+main{max-width:480px;margin:auto;padding:20px 16px}
+h1,h2{font-family:"Grenze Gotisch",serif;margin:8px 0;text-align:center}
+h1{font-size:2.5rem}
+button,input{font:inherit;border-radius:6px;padding:10px 12px}
+button{background:var(--btn);color:var(--bt);border:0;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5}
+input{background:var(--bg);color:var(--ink);border:1px solid var(--line);min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:14px 0;text-align:center}
+.card svg{width:190px;max-width:100%;height:auto}
+.row{display:grid;grid-template-columns:1fr 64px;gap:6px;margin:4px 0 10px;text-align:left}
+.row label{grid-column:1/-1;font-weight:700;border-left:8px solid var(--c);padding-left:8px}
+nav{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#wheel{width:250px;height:250px;border-radius:50%;margin:0 auto;border:6px solid var(--ink)}
+#pin{text-align:center;font-size:30px;line-height:1}
+#reel{overflow:hidden;border:3px solid var(--line);border-radius:10px;padding:10px 0;background:var(--bg)}
+#strip{display:flex;width:max-content}
+.t{width:90px;height:100px;box-sizing:border-box;border:3px solid var(--c);border-bottom-width:10px;border-radius:8px;background:var(--card);color:var(--c);display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;font-size:13px;line-height:1.2}
+.card .t svg{width:44px;height:44px}.t b{font-size:30px}.t span{color:var(--ink);max-width:80px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.win{animation:glow .7s ease-in-out 4 alternate;box-shadow:0 0 18px 4px var(--c),inset 0 0 20px var(--c)}
+@keyframes glow{to{box-shadow:0 0 4px var(--c);filter:brightness(1.5)}}
+.card.got{border-color:var(--c);box-shadow:0 0 30px var(--c)}
+@media(prefers-reduced-motion:reduce){.win{animation:none}}
+ul{list-style:none;padding:0;text-align:left}
+li{border-left:8px solid var(--c);padding-left:8px;margin:4px 0}
+.opt{grid-column:1/-1;display:grid;gap:4px;border-top:1px solid var(--line);padding-top:6px}
+select{font:inherit;padding:9px;border-radius:6px;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+#res svg{display:block;width:90px;height:90px;margin:auto}#res small{display:block;color:var(--ink);font-weight:400}
+#res{min-height:3em;text-align:center;font-size:1.3rem;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<h1>Cofres del calabozo</h1>
+<nav><button id="bj">Entrar como jugador</button><button id="bd">Entrar como Dungeon Master</button></nav>
+<p id="msg" role="status"></p>
+<div id="view"></div>
+</main>
+<script>
+const R=[["Común","#8d9499",60],["Poco común","#3f9b57",20],["Raro","#3478c9",13],["Épico","#8a4fc4",6],["Legendario","#e39a1d",1]];
+const C={madera:"Cofre de madera vieja",medieval:"Cofre medieval",runico:"Cofre rúnico",ncomun:"Núcleo común",nraro:"Núcleo raro",nepico:"Núcleo épico"};
+const N={oro:"Dinero",nucleo:"Núcleo",esencia:"Esencia"};let tab="";
+const COIN={Oro:"#dcae3c",Plata:"#c9d3dc",Bronce:"#b5733c",Platino:"#a8e0dc"},CORE={"Común":"#9aa5ad",Raro:"#3478c9","Épico":"#8a4fc4"};
+const $=s=>document.querySelector(s);
+let data={},db=null,mode="",ready=false,spinning=false,uid="",code="",stop=null;
+const say=t=>{$("#msg").textContent=t};
+function codeBox(label,value,action){
+ const c=el("section","","card"),i=el("input"),b=el("button",label);
+ i.placeholder="Código (ej. DRAGON7)";i.value=value;i.maxLength=12;i.autocapitalize="characters";i.setAttribute("aria-label","Código de la partida");
+ b.onclick=async()=>{const x=i.value.trim().toUpperCase();if(!/^[A-Z0-9]{4,12}$/.test(x)){say("El código debe tener de 4 a 12 letras o números, sin espacios.");return}say("");b.disabled=true;await action(x);b.disabled=false};
+ c.append(i," ",b);return c;
+}
+const store=x=>db?db.doc("partidas/"+uid).set(x):localStorage.setItem("partida",JSON.stringify(x));
+async function setCode(x){
+ try{
+  if(db){const q=await db.collection("partidas").where("code","==",x).get();if(q.docs.some(d=>d.id!==uid)){say("Ese código ya está en uso. Elige otro.");return}}
+  await store({code:x,chests:data});code=x;say("Código guardado. Compártelo con tus jugadores: "+x);
+ }catch(e){say("No se pudo guardar el código. Revisa que tengas permiso de colaborador y tu conexión.")}
+}
+async function startDm(){
+ data={};code="";say("Cargando tu partida…");
+ try{
+  let x=null;
+  if(db){const snap=await db.doc("partidas/"+uid).get();if(snap.exists)x=snap.data()}
+  else x=JSON.parse(localStorage.getItem("partida"));
+  if(mode!=="d")return;
+  if(x){code=x.code||"";data={...x.chests}}
+  say("");tab="";dm();
+ }catch(e){say("No se pudo cargar tu partida. Vuelve a tocar Dungeon Master.")}
+}
+function join(x){
+ if(stop){stop();stop=null}
+ const show=d=>{if(!d){say("No hay ninguna partida con ese código.");return}say("");data={...d.chests};if(mode==="j")list()};
+ if(!db){let d=null;try{d=JSON.parse(localStorage.getItem("partida"))}catch(e){}return show(d&&d.code===x?d:null)}
+ say("Buscando…");
+ stop=db.collection("partidas").where("code","==",x).onSnapshot(s=>show(s.docs[0]&&s.docs[0].data()),()=>say("No se pudo buscar la partida. Intenta de nuevo."));
+}
+function askCode(){mode="j";if(stop){stop();stop=null}data={};const v=$("#view");v.textContent="";v.append(codeBox("Entrar",code,join))}
+
+function chest(k){
+ if(k[0]==="n"){const c={ncomun:"#9aa5ad",nraro:"#3478c9",nepico:"#8a4fc4"}[k];return`<svg viewBox="0 0 200 160" role="img" aria-label="${C[k]}"><circle cx="100" cy="80" r="70" fill="${c}" opacity=".22"/><path fill="${c}" d="M100 12l48 40-10 62-38 34-38-34-10-62z"/><path fill="#fff" opacity=".35" d="M100 12l-20 58 20 78-38-34-10-62z"/><path fill="#000" opacity=".22" d="M148 52l-28 18-20 78 38-34z"/></svg>`}
+ const [wood,metal]={madera:["#76604a","#59534c"],medieval:["#96562a","#4a525c"],runico:["#2c2450","#e0b84a"]}[k];
+ let s=`<svg viewBox="0 0 200 160" role="img" aria-label="${C[k]}">`;
+ if(k==="runico")s+=`<ellipse cx="100" cy="85" rx="98" ry="72" fill="#7ee8ff" opacity=".25"/>`;
+ s+=`<path d="M25 75Q25 25 100 25T175 75Z" fill="${wood}"/><rect x="25" y="75" width="150" height="70" rx="4" fill="${wood}"/><path d="M25 75H175M25 110H175" stroke="#0005" stroke-width="3"/>`;
+ s+=`<g stroke="${metal}" stroke-width="10" fill="none"><path d="M45 145V45M155 145V45"/><path d="M25 75H175" stroke-width="7"/></g><rect x="86" y="65" width="28" height="32" rx="4" fill="${metal}"/><circle cx="100" cy="78" r="5" fill="#111"/><path d="M98 80h4v10h-4z" fill="#111"/>`;
+ if(k==="madera")s+=`<path d="M62 52l12 16-6 10 9 14M130 115l-8 12 7 16" stroke="#2b2118" stroke-width="3" fill="none"/>`;
+ else for(const x of[45,155])for(const y of[62,100,132])s+=`<circle cx="${x}" cy="${y}" r="3" fill="#ddd"/>`;
+ if(k==="runico")s+=`<g stroke="#7ee8ff" stroke-width="3" fill="none"><path d="M66 112v24l12-14-12-10M126 112l10 12-10 12M136 112v24M93 110l14 28M107 110l-14 28M100 4v16M20 30l12 12M180 30l-12 12"/></g>`;
+ return s+"</svg>";
+}
+const get=k=>{const d=data[k]||{items:[],probs:R.map(r=>r[2])};return{probs:d.probs,kinds:d.kinds||[],desc:d.desc||[],items:d.items.length===5?d.items.flatMap(x=>[x,"",""]):Array.from({length:15},(_,j)=>d.items[j]||"")}};
+const W={};"Garrote,1d4 c,m;Daga,1d4 p,e;Gran garrote,1d8 c,m;Hacha de mano,1d6 s,h;Jabalina,1d6 p,l;Martillo ligero,1d4 c,m;Maza,1d6 c,m;Bastón,1d6 c,b;Hoz,1d4 s,h;Lanza,1d6 p,l;Dardo,1d4 p,l;Ballesta ligera,1d8 p,x;Arco corto,1d6 p,a;Honda,1d4 c,w;Hacha de batalla,1d8 s,h;Mangual,1d8 c,m;Guja,1d10 s,l;Gran hacha,1d12 s,h;Espadón,2d6 s,e;Alabarda,1d10 s,h;Lanza de caballería,1d10 p,l;Espada larga,1d8 s,e;Mazo de guerra,2d6 c,m;Lucero del alba,1d8 p,m;Pica,1d10 p,l;Estoque,1d8 p,e;Cimitarra,1d6 s,e;Espada corta,1d6 p,e;Tridente,1d8 p,l;Martillo de guerra,1d8 c,m;Pico de guerra,1d8 p,h;Látigo,1d4 s,w;Cerbatana,1 p,b;Ballesta de mano,1d6 p,x;Ballesta pesada,1d10 p,x;Arco largo,1d8 p,a;Mosquete,1d12 p,g;Pistola,1d10 p,g".split(";").forEach(t=>{const[n,d,g]=t.split(",");W[n]=["Daño "+d.replace(/ c$/," contundente").replace(/ p$/," perforante").replace(/ s$/," cortante"),g]});
+const A={Casco:"k",Pechera:"t","Pantalón":"n",Botas:"o",Escudo:"d"};
+const P=(f,d)=>`<path fill="${f}" d="${d}"/>`,S="#c9d3dc",D="#66727f",G="#dcae3c",M="#8a5a30",turn=s=>`<g transform="rotate(45 32 32)">${s}</g>`,pole=P(M,"M29 14h6v48h-6z");
+const I={
+q:[[21,23],[44,26],[32,43]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="17" fill="currentColor"/><circle cx="${x}" cy="${y}" r="11" fill="#fff" opacity=".3"/><path fill="#23282d" opacity=".5" d="M${x-2} ${y-7}h4v14h-4z"/>`).join(""),
+r:`<path fill="currentColor" d="M32 3l22 18-6 28-16 12-16-12-6-28z"/><path fill="#fff" opacity=".4" d="M32 3L22 30l10 31-16-12-6-28z"/>`,
+z:`<path fill="#8fe8d8" opacity=".55" d="M32 62C10 60 8 44 18 36c8-7-2-14 6-24 4-6 12-10 18-9-8 6-4 12 4 18 12 9 14 20 8 30-4 7-12 11-22 11z"/><path fill="#d9fff6" opacity=".8" d="M32 56c-12-2-13-13-6-19 7-6 1-12 8-19-1 8 10 13 12 22s-4 17-14 16z"/><path fill="#23565a" d="M27 42a3 4 0 1 0 .1 0zM39 42a3 4 0 1 0 .1 0z"/>`,
+e:turn(P(S,"M32 1l6 10v31H26V11z")+P(D,"M31 10h2v30h-2z")+P(G,"M18 42h28v6H18z")+P(M,"M29 48h6v10h-6z")+P(G,"M27 58h10v5H27z")),
+h:turn(pole+P(S,"M35 10q18-6 20 12t-20 14z")+P(D,"M24 16h11v14H24z")),
+m:turn(pole+P(S,"M18 6h28v20H18z")+P(D,"M24 6h5v20h-5zM36 6h5v20h-5z")),
+l:turn(pole+P(S,"M32 0l9 14-9 8-9-8z")+P(G,"M27 22h10v4H27z")),
+b:turn(pole+P(G,"M26 4h12v12H26zM28 56h8v6h-8z")),
+a:P(M,"M14 4q52 28 0 56v-8q34-20 0-40z")+P(S,"M13 6h2v52h-2zM4 31h50v2H4zM52 26l12 6-12 6z"),
+x:P(M,"M27 14h10v48H27z")+P(D,"M4 30Q32 2 60 30l-6 4Q32 16 10 34z")+P(S,"M32 2l5 12H27zM8 31h48v2H8z"),
+w:P(M,"M8 46l8-8 14 14-8 8z")+`<path fill="none" stroke="${M}" stroke-width="5" d="M23 45C50 40 8 14 36 10s28 24 12 28"/>`,
+g:P(D,"M20 16h42v10H20z")+P(M,"M4 20h34v12H26l-8 22H4l8-24z")+P(G,"M22 12h8v8h-8z"),
+k:P(S,"M10 58V30Q12 6 32 6t22 24v28H40V40H24v18H10z")+P(D,"M16 30h32v6H36v14h-8V36H16z")+P(G,"M29 2h6v22h-6z"),
+t:P(S,"M18 6l8 6h12l8-6 14 12-8 12-4-3v31H16V27l-4 3-8-12z")+P(D,"M31 14h2v36h-2z")+P(G,"M16 48h32v7H16z"),
+n:P(D,"M16 8h32l6 52H38l-6-32-6 32H10z")+P(G,"M16 8h32l1 7H15z")+P(S,"M14 34h12l-2 10H13zM38 34h12l1 10H40z"),
+o:P(M,"M8 8h18v32l8 8v10H8zM36 8h18v32l8 8v10H36z")+P(G,"M8 14h18v5H8zM36 14h18v5H36z"),
+d:P(S,"M32 3l24 8q0 36-24 50Q8 47 8 11z")+P("#a83a32","M32 10l17 6q-1 26-17 37-16-11-17-37z")+P(G,"M29 16h6v30h-6zM20 24h24v6H20z")};
+const sub=k=>(k||"").split("|");
+function icon(k){const[t,n]=sub(k),g=t==="arma"?W[n]&&W[n][1]:{oro:"q",nucleo:"r",esencia:"z"}[t]||A[n];return g?`<svg viewBox="0 0 64 64" style="color:${t==="oro"?COIN[n]||COIN.Oro:CORE[n]||CORE["Común"]}" stroke="#23282d" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">${I[g]}</svg>`:""}
+const opts=(d,i)=>[0,1,2].map(j=>{const x=i*3+j,v=d.items[x],[t,piece]=sub(d.kinds[x]);return{name:t==="oro"?(/^\d+$/.test(v)?v+" de "+(piece||"Oro").toLowerCase():v||"Monedas de "+(piece||"Oro").toLowerCase()):t==="nucleo"?v||"Núcleo "+(piece||"Común").toLowerCase():v||piece||N[t],kind:d.kinds[x],desc:d.desc[x]}}).filter(o=>o.name);
+function option(d,x,label,core){
+ const box=el("div","","opt"),t=el("select"),s=el("select"),n=el("input"),ds=el("input");
+ for(const[v,l]of core?[["","Elegir tipo"],["oro","Dinero"],["nucleo","Núcleo"],["esencia","Esencia (habilidad)"]]:[["","Otro objeto"],["arma","Arma"],["armadura","Armadura"]])t.add(new Option(l,v));
+ const[type,piece]=sub(d.kinds[x]);t.value=type;
+ const fill=()=>{s.textContent="";const list={arma:W,armadura:A,oro:COIN,nucleo:CORE}[t.value];s.hidden=!list;for(const k in list||{})s.add(new Option(k,k))};
+ fill();if(piece)s.value=piece;t.onchange=fill;
+ n.placeholder=core?"Cantidad de dinero o nombre":"Nombre (opcional si es arma o armadura)";n.value=d.items[x];n.maxLength=80;
+ ds.placeholder="Descripción";ds.value=d.desc[x]||"";ds.maxLength=200;
+ for(const[e,l]of[[t,"tipo"],[s,"pieza"],[n,"nombre"],[ds,"descripción"]])e.setAttribute("aria-label",label+": "+l);
+ box.append(t,s,n,ds);
+ box.read=()=>[n.value.trim(),t.value?t.value+"|"+s.value:"",ds.value.trim()];
+ return box;
+}
+function el(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
+function card(k){const c=el("section","","card");c.innerHTML=chest(k);c.append(el("h2",C[k]));return c}
+
+function dm(){
+ const v=$("#view");v.textContent="";
+ if(!tab){const nav=el("nav");for(const[id,text]of[["c","Crear cofres"],["n","Crear núcleos"]]){const b=el("button",text);b.onclick=()=>{tab=id;dm()};nav.append(b)}v.append(codeBox("Guardar código",code,setCode),nav);return}
+ const menu=el("button","Volver al menú");menu.onclick=()=>{tab="";dm()};v.append(menu);
+ for(const k in C){
+  if((k[0]==="n")!==(tab==="n"))continue;
+  const c=card(k),d=get(k),rows=[];
+  R.forEach((r,i)=>{
+   const w=el("div","","row"),l=el("label",r[0]),p=el("input");
+   const a=[0,1,2].map(j=>option(d,i*3+j,r[0]+" opción "+(j+1),k[0]==="n"));
+   w.style.setProperty("--c",r[1]);
+   p.type="number";p.min=0;p.max=100;p.value=d.probs[i];p.setAttribute("aria-label",r[0]+": porcentaje");
+   p.style.gridColumn="2";l.style.gridColumn="1";l.style.alignSelf="center";w.append(l,p,...a);c.append(w);rows.push([a,p]);
+  });
+  const b=el("button",k[0]==="n"?"Guardar núcleo":"Guardar cofre"),out=el("p");out.setAttribute("role","status");
+  b.onclick=async()=>{
+   const all=rows.flatMap(x=>x[0].map(e=>e.read())),items=all.map(o=>o[0]),kinds=all.map(o=>o[1]),desc=all.map(o=>o[2]),probs=rows.map(x=>Number(x[1].value));
+   const sum=probs.reduce((a,b)=>a+b,0);
+   if(probs.some(n=>n<0)||Math.abs(sum-100)>.01){out.textContent=`Los porcentajes deben sumar 100 (ahora suman ${sum}).`;return}
+   if(!code){out.textContent="Primero vuelve al menú y guarda un código.";return}
+   b.disabled=true;
+   const before=data;data={...data,[k]:{items,probs,kinds,desc}};
+   try{
+    await store({code,chests:data});
+    out.textContent=db?"Guardado. Ya lo ven tus jugadores.":"Guardado solo en este dispositivo.";
+   }catch(e){data=before;out.textContent="No se pudo guardar. Revisa que tengas permiso de colaborador y tu conexión."}
+   b.disabled=false;
+  };
+  c.append(b,out);v.append(c);
+ }
+}
+function list(){
+ const v=$("#view");v.textContent="";
+ const other=el("button","Cambiar código");other.onclick=askCode;v.append(other);
+ const ks=Object.keys(C).filter(k=>data[k]&&[0,1,2,3,4].some(i=>opts(get(k),i).length));
+ if(!ks.length)v.append(el("p","Todavía no hay cofres ni núcleos. El Dungeon Master tiene que guardar al menos uno."));
+ for(const k of ks){const c=card(k),b=el("button",k[0]==="n"?"Abrir núcleo":"Abrir cofre");b.onclick=()=>open_(k);c.append(b);v.append(c)}
+}
+function open_(k){
+ mode="open";const v=$("#view"),d=get(k),c=card(k);v.textContent="";
+ let acc=0;const stops=d.probs.map((p,i)=>`${R[i][1]} ${acc}% ${acc+=p}%`);
+ const w=el("div"),strip=el("div");w.id="reel";strip.id="strip";w.append(strip);
+ const roll=()=>{let n=Math.random()*100,i=0;while(i<4&&n>=d.probs[i]){n-=d.probs[i];i++}const o=opts(d,i);return{i,prize:o[Math.floor(Math.random()*o.length)]||{name:"nada"}}};
+ const tile=x=>{const e=el("div","","t");e.style.setProperty("--c",R[x.i][1]);e.innerHTML=icon(x.prize.kind)||"<b>✦</b>";e.append(el("span",x.prize.name));const[t,p]=sub(x.prize.kind);if(t==="nucleo")e.style.borderColor=CORE[p];return e};
+ for(let j=0;j<8;j++)strip.append(tile(roll()));
+ const pin=el("div","▼");pin.id="pin";
+ const go=el("button","Girar"),res=el("p");res.id="res";res.setAttribute("role","status");
+ const ul=el("ul");R.forEach((r,i)=>{const li=el("li",`${r[0]} (${d.probs[i]}%): ${opts(d,i).map(o=>o.name).join(", ")||"nada"}`);li.style.setProperty("--c",r[1]);ul.append(li)});
+ const back=el("button","Volver");back.onclick=()=>{if(!spinning){mode="j";list()}};
+ go.onclick=()=>{
+  const win=roll(),{i,prize}=win;
+  strip.textContent="";c.classList.remove("got");for(let j=0;j<40;j++)strip.append(tile(j===34?win:roll()));
+  spinning=true;go.disabled=back.disabled=true;res.textContent="";
+  const t=matchMedia("(prefers-reduced-motion:reduce)").matches?0:5;
+  strip.style.transition="none";strip.style.transform="translateX(0)";strip.offsetWidth;
+  strip.style.transition=`transform ${t}s cubic-bezier(.1,.7,.1,1)`;
+  strip.style.transform=`translateX(${w.clientWidth/2-(34*90+45)}px)`;
+  setTimeout(()=>{strip.children[34].classList.add("win");c.style.setProperty("--c",R[i][1]);c.classList.add("got");spinning=false;go.disabled=back.disabled=false;res.style.color=R[i][1];res.textContent=`${R[i][0]}: ${prize.name}`;res.insertAdjacentHTML("afterbegin",icon(prize.kind));const[type,piece]=sub(prize.kind);if(type==="nucleo")res.firstChild.style.cssText+=`;border:5px solid ${CORE[piece]||CORE["Común"]};border-radius:14px;padding:6px`;for(const line of[type==="arma"?`${piece}. ${W[piece]?W[piece][0]:""}`:type==="oro"?"":type==="nucleo"?"Núcleo "+(piece||"Común").toLowerCase():piece,prize.desc])if(line)res.append(el("small",line))},t*1000+100);
+ };
+ c.append(pin,w,res,go,ul,back);v.append(c);
+}
+function enter(m){if(spinning)return;mode=m;if(!ready){say("Cargando…");return}say("");if(stop){stop();stop=null}$("#view").textContent="";m==="d"?startDm():askCode()}
+$("#bd").onclick=()=>enter("d");$("#bj").onclick=()=>enter("j");
+(async()=>{
+ try{db=window.claude?await window.claude.use("db"):null;if(db){const user=await window.claude.use("user");uid=user?await user.id():"";if(!uid)db=null}}catch(e){db=null}
+ ready=true;if(mode)enter(mode);
+})();
+</script>
+</body>
+</html>
